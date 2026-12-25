@@ -1,7 +1,7 @@
 name: Watch
 # Once a day: is what is public right, does anybody approve, has the approving computer troubles? If not, this fails, and GitHub writes a mail.
 on:
-  schedule: [{ cron: '51 1 * * *' }, { cron: '13,43 * * * *' }]
+  schedule: [{ cron: '51 1 * * *' }]
   workflow_dispatch:
 permissions: { contents: read, actions: write }
 concurrency: { group: watch }
