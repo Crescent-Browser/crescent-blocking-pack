@@ -1,0 +1,19 @@
+name: Publish
+# The approving computer writes its signed descriptions into a repository of their own, so that it cannot change anything here. The newest one goes next to the pack it names, and that
+# release becomes the newest. Looks every twenty minutes; after "back" or "none" it can be started by hand. What does not work is a mail once a day (watch.yml), not one every time.
+on:
+  schedule: [{ cron: '*/20 * * * *' }]
+  workflow_dispatch: { inputs: { replace: { type: boolean, default: false, description: 'What is public is damaged: put the newest approved one there' } } }
+permissions: { contents: write }
+concurrency: { group: publish }
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: Crescent-Browser/crescent-blocking-pack-descriptions, ref: main, persist-credentials: false, path: approved }
+      - run: python3 publish.py || [ "$GITHUB_EVENT_NAME" = schedule ]
+        env: { DESCRIPTIONS: approved/descriptions, GH_TOKEN: '${{ github.token }}', REPLACE: "${{ inputs.replace && 'yes' || '' }}" }

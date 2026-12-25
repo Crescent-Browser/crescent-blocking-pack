@@ -1,0 +1,38 @@
+name: Watch
+# Once a day: is what is public right, does anybody approve, has the approving computer troubles? If not, this fails, and GitHub writes a mail.
+on:
+  schedule: [{ cron: '51 1 * * *' }]
+  workflow_dispatch:
+permissions: { contents: read, actions: write }
+concurrency: { group: watch }
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: Crescent-Browser/crescent-blocking-pack-descriptions, ref: main, persist-credentials: false, path: approved, fetch-depth: 0 }
+      - run: SINCE=$(git -C approved log -1 --format=%ct -- 'descriptions/*.json') python3 publish.py
+        env: { DESCRIPTIONS: approved/descriptions, WATCH: 'yes', GH_TOKEN: '${{ github.token }}' }
+      # One that GitHub switched off goes on again. One that a person switched off stays off, and is a mail. One that is on is left alone: who switches it on is who gets the mails.
+      - if: always()
+        run: |
+          for w in build publish watch; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$w.yml" --jq .state) || state=unknown
+            case $state in active) ;; disabled_inactivity) gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$w.yml/enable" || off=1;; *) echo "$w is $state"; off=1;; esac
+          done; [ -z "${off:-}" ]
+        env: { GH_TOKEN: '${{ github.token }}' }
+  # GitHub switches the schedules of a repository off when nothing has happened in it for sixty days, and releases may not count. So there is a commit every 25 days.
+  alive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main }
+      - run: |
+          [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt $((25 * 86400)) ] || exit 0
+          date -u +%F > alive.txt; git add alive.txt
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Still here'; git push -q origin HEAD:main

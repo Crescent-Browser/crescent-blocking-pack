@@ -1,0 +1,31 @@
+name: Build
+# Makes a new pack twice a week, in the morning in Singapore, so that somebody is awake while it reaches people, and puts it here as a pre-release. No browser takes it from there: that needs the description, which another computer signs after it has
+# built and tested the same pack itself (release/approve.py in the source). It can be started by hand when a list has to go out sooner.
+on:
+  schedule: [{ cron: '17 1 * * 1,4' }]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: build }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: Crescent-Browser/crescent-blocking-pack-source, ssh-key: '${{ secrets.SOURCE_READ_KEY }}', persist-credentials: false, path: source }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - name: Fetch and build
+        run: |
+          source/release/fetch.sh "$RUNNER_TEMP/work"
+          source/release/make.sh "$RUNNER_TEMP/work" "$RUNNER_TEMP/pack"
+          python3 -I source/release/look.py "$RUNNER_TEMP/pack"
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+      - name: Sign and put it here
+        run: |
+          umask 077; printf '%s\n' "$PACK_KEY" > "$RUNNER_TEMP/key.pem"
+          source/release/pack.sh "$RUNNER_TEMP/work" "$RUNNER_TEMP/pack" "$RUNNER_TEMP/key.pem" "$RUNNER_TEMP/files"; rm "$RUNNER_TEMP/key.pem"
+          version=$(jq -r .version "$RUNNER_TEMP/files/inputs.json")
+          gh release create "v$version" "$RUNNER_TEMP/files/"*.crx "$RUNNER_TEMP/files/"*-source.tar.gz -R "$GITHUB_REPOSITORY" --prerelease --title "$version" \
+            --notes "Built from uBlock Origin Lite $(jq -r .liteRelease "$RUNNER_TEMP/files/inputs.json") with the filter lists of $(jq -r .date "$RUNNER_TEMP/files/inputs.json")."
+        env: { PACK_KEY: '${{ secrets.PACK_KEY }}', GH_TOKEN: '${{ github.token }}' }
