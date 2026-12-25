@@ -1,8 +1,8 @@
 name: Publish
 # The approving computer writes its signed descriptions into a repository of their own, so that it cannot change anything here. The newest one goes next to the pack it names, and that
-# release becomes the newest. Looks every twenty minutes; after "back" or "none" it can be started by hand. What does not work is a mail once a day (watch.yml), not one every time.
+# release becomes the newest. Asks GitHub for a look every twenty minutes, and gets one every few hours. After "back" or "none" start it by hand. What does not work is a mail once a day (watch.yml), not one every time.
 on:
-  schedule: [{ cron: '*/20 * * * *' }]
+  schedule: [{ cron: '7,27,47 * * * *' }]
   workflow_dispatch: { inputs: { replace: { type: boolean, default: false, description: 'What is public is damaged: put the newest approved one there' } } }
 permissions: { contents: write }
 concurrency: { group: publish }

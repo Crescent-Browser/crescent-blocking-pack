@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""publish.py: puts the newest signed description ($DESCRIPTIONS, from the other repository) next to the pack it names and makes that release the newest one. Runs every twenty minutes.
+"""publish.py: puts the newest signed description ($DESCRIPTIONS, from the other repository) next to the pack it names and makes that release the newest one. Runs every few hours.
 WATCH=yes, once a day: is anybody approving, and has the approving computer troubles? That publishes nothing. $SINCE: when the newest description came. It fails, which GitHub writes a mail about, when something needs a person.
 REPLACE=yes: what is public is damaged, put ours there."""
 import datetime, hashlib, json, os, pathlib, re, subprocess, sys, time, urllib.error, urllib.request
@@ -51,7 +51,8 @@ def main():
     if live == data: print('public already: description', n); waiting(manifest, key); return
     if os.environ.get('WATCH') == 'yes':
         waiting(manifest, key); hours = (time.time() - int(os.environ.get('SINCE') or 0)) / 3600
-        if hours > 2: stop(f'description {n} was signed {hours:.0f} hours ago and is not public. See "Publish"')
+        if hours > 30: stop(        # GitHub starts a frequent schedule when it likes, often hours late
+            f'description {n} was signed {hours:.0f} hours ago and is not public. See "Publish"')
         print('not public yet: description', n); return
     tag = f"v{pack['version']}" if pack else json.loads(gh('release', 'view', '--json', 'tagName'))['tagName']
     pathlib.Path('pack-manifest.json').write_bytes(data); gh('release', 'upload', tag, 'pack-manifest.json', '--clobber'); gh('release', 'edit', tag, '--prerelease=false', '--latest')
