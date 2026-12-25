@@ -1,8 +1,9 @@
 name: Build
-# Makes a new pack twice a week, in the morning in Singapore, so that somebody is awake while it reaches people, and puts it here as a pre-release. No browser takes it from there: that needs the description, which another computer signs after it has
+# Makes a new pack every third day, in the morning in Singapore, so that somebody is awake while it reaches people, and puts it here as a pre-release. One that was not approved (a filter list
+# changed between the two builds, which happens) is followed by another one the next day: due.py says whether it is time. No browser takes it from there: that needs the description, which another computer signs after it has
 # built and tested the same pack itself (release/approve.py in the source). It can be started by hand when a list has to go out sooner.
 on:
-  schedule: [{ cron: '17 1 * * 1,4' }]
+  schedule: [{ cron: '17 1 * * *' }]
   workflow_dispatch:
 permissions: { contents: write }
 concurrency: { group: build }
@@ -12,16 +13,25 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, persist-credentials: false, path: here }
+      - id: due
+        run: python3 -I here/due.py >> "$GITHUB_OUTPUT"
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - if: github.event_name != 'schedule' || steps.due.outputs.due == 'yes'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: Crescent-Browser/crescent-blocking-pack-source, ssh-key: '${{ secrets.SOURCE_READ_KEY }}', persist-credentials: false, path: source }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - if: github.event_name != 'schedule' || steps.due.outputs.due == 'yes'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
-      - name: Fetch and build
+      - if: github.event_name != 'schedule' || steps.due.outputs.due == 'yes'
+        name: Fetch and build
         run: |
           source/release/fetch.sh "$RUNNER_TEMP/work"
           source/release/make.sh "$RUNNER_TEMP/work" "$RUNNER_TEMP/pack"
           python3 -I source/release/look.py "$RUNNER_TEMP/pack"
         env: { GITHUB_TOKEN: '${{ github.token }}' }
-      - name: Sign and put it here
+      - if: github.event_name != 'schedule' || steps.due.outputs.due == 'yes'
+        name: Sign and put it here
         run: |
           umask 077; printf '%s\n' "$PACK_KEY" > "$RUNNER_TEMP/key.pem"
           source/release/pack.sh "$RUNNER_TEMP/work" "$RUNNER_TEMP/pack" "$RUNNER_TEMP/key.pem" "$RUNNER_TEMP/files"; rm "$RUNNER_TEMP/key.pem"
